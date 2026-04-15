@@ -31,7 +31,15 @@ export const createTask = async (req, res) => {
 // GET TASKS (WITH FILTERS)
 export const getTasks = async (req, res) => {
   try {
-    const { projectId, status, priority } = req.query;
+    const {
+      projectId,
+      status,
+      priority,
+      page = 1,
+      limit = 10,
+      search,
+      sort = "newest",
+    } = req.query;
 
     const project = await Project.findById(projectId);
 
@@ -45,19 +53,46 @@ export const getTasks = async (req, res) => {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // ✅ build filter safely
+    //FILTER
     let filter = { project: projectId };
 
     if (status) filter.status = status;
     if (priority) filter.priority = priority;
 
-    const tasks = await Task.find(filter);
+    //  SEARCH (title search)
+    if (search) {
+      filter.title = { $regex: search, $options: "i" };
+    }
 
-    res.json(tasks);
+    // SORTING
+    let sortOption = {};
+
+    if (sort === "newest") sortOption.createdAt = -1;
+    if (sort === "oldest") sortOption.createdAt = 1;
+    if (sort === "priority") sortOption.priority = -1;
+
+    // PAGINATION
+    const skip = (page - 1) * limit;
+
+    const tasks = await Task.find(filter)
+      .sort(sortOption)
+      .skip(skip)
+      .limit(Number(limit));
+
+    // total count for frontend pagination
+    const total = await Task.countDocuments(filter);
+
+    res.json({
+      tasks,
+      total,
+      page: Number(page),
+      totalPages: Math.ceil(total / limit),
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
+
 export const updateTaskStatus = async (req, res) => {
   try {
     const { taskId } = req.params;
