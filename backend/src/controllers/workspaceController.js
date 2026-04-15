@@ -8,7 +8,12 @@ export const createWorkspace = async (req, res) => {
     const workspace = await Workspace.create({
       name,
       owner: req.user._id,
-      members: [req.user._id],
+      members: [
+        {
+          user: req.user._id,
+          role: "owner",
+        },
+      ],
     });
 
     res.status(201).json(workspace);
@@ -25,6 +30,36 @@ export const getWorkspaces = async (req, res) => {
     });
 
     res.json(workspaces);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// JOIN WORKSPACE (DEFAULT MEMBER ROLE)
+export const joinWorkspace = async (req, res) => {
+  try {
+    const { workspaceId } = req.body;
+
+    const workspace = await Workspace.findById(workspaceId);
+
+    if (!workspace) {
+      return res.status(404).json({ message: "Workspace not found" });
+    }
+
+    const alreadyMember = workspace.members.some(
+      (m) => m.user.toString() === req.user._id.toString(),
+    );
+
+    if (!alreadyMember) {
+      workspace.members.push({
+        user: req.user._id,
+        role: "member",
+      });
+
+      await workspace.save();
+    }
+
+    res.json(workspace);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
