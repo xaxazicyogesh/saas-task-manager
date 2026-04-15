@@ -33,15 +33,25 @@ export const getTasks = async (req, res) => {
   try {
     const { projectId, status, priority } = req.query;
 
-    let filter = {};
+    const project = await Project.findById(projectId);
 
-    if (projectId) filter.project = projectId;
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+
+    const workspace = await Workspace.findById(project.workspace);
+
+    if (!isWorkspaceMember(workspace, req.user._id)) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    // ✅ build filter safely
+    let filter = { project: projectId };
+
     if (status) filter.status = status;
     if (priority) filter.priority = priority;
 
-    const tasks = await Task.find(filter)
-      .populate("assignedTo", "name email")
-      .populate("createdBy", "name email");
+    const tasks = await Task.find(filter);
 
     res.json(tasks);
   } catch (error) {

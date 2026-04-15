@@ -1,21 +1,20 @@
 import Project from "../models/projectModel.js";
 import Workspace from "../models/workspaceModel.js";
+import { isWorkspaceMember } from "../utils/accessCheck.js";
 
 // CREATE PROJECT
 export const createProject = async (req, res) => {
   try {
     const { name, workspaceId } = req.body;
 
-    // check workspace exists
     const workspace = await Workspace.findById(workspaceId);
 
     if (!workspace) {
       return res.status(404).json({ message: "Workspace not found" });
     }
 
-    // check user belongs to workspace
-    if (!workspace.members.includes(req.user._id)) {
-      return res.status(403).json({ message: "Not allowed" });
+    if (!isWorkspaceMember(workspace, req.user._id)) {
+      return res.status(403).json({ message: "Access denied" });
     }
 
     const project = await Project.create({
@@ -30,14 +29,30 @@ export const createProject = async (req, res) => {
   }
 };
 
-// GET PROJECTS OF WORKSPACE
-export const getProjects = async (req, res) => {
+// CREATE TASK (SECURE)
+export const createTask = async (req, res) => {
   try {
-    const { workspaceId } = req.params;
+    const { title, projectId } = req.body;
 
-    const projects = await Project.find({ workspace: workspaceId });
+    const project = await Project.findById(projectId);
 
-    res.json(projects);
+    if (!project) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+
+    const workspace = await Workspace.findById(project.workspace);
+
+    if (!isWorkspaceMember(workspace, req.user._id)) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    const task = await Task.create({
+      title,
+      project: projectId,
+      createdBy: req.user._id,
+    });
+
+    res.status(201).json(task);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
